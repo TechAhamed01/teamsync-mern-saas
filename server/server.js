@@ -1,16 +1,23 @@
 require('dotenv').config();
+const http = require('http');
 const express = require('express');
 const cors = require('cors');
 const connectDB = require('./src/config/db');
+const { initSocket } = require('./src/sockets');
 
 const authRoutes = require('./src/routes/auth.routes');
 const analyticsRoutes = require('./src/routes/analytics.routes');
 const taskRoutes = require('./src/routes/task.routes');
 
 const app = express();
+const server = http.createServer(app);
 
 // Connect to MongoDB
 connectDB();
+
+// Initialize Socket.IO with JWT auth & workspace room isolation
+const io = initSocket(server);
+app.set('io', io);
 
 // Middleware
 app.use(
@@ -43,6 +50,6 @@ app.use((err, req, res, next) => {
 });
 
 const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => {
-    console.log(`Server running on http://localhost:${PORT}`);
+server.listen(PORT, () => {
+    console.log(`Server & Socket.IO running on http://localhost:${PORT}`);
 });

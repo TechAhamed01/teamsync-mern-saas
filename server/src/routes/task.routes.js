@@ -29,7 +29,7 @@ router.get('/', async (req, res) => {
     }
 });
 
-// POST /api/tasks — Creates task in req.user.workspaceId (never trusts req.body.workspaceId)
+// POST /api/tasks — Creates task in req.user.workspaceId and broadcasts to room
 router.post('/', async (req, res) => {
     try {
         const { title, description, status, priority, assignee } = req.body;
@@ -48,6 +48,12 @@ router.post('/', async (req, res) => {
         });
 
         const populatedTask = await task.populate('assignee', 'name email role');
+
+        const io = req.app.get('io');
+        if (io) {
+            io.to(req.user.workspaceId).emit('task:created', populatedTask);
+        }
+
         return res.status(201).json(populatedTask);
     } catch (error) {
         console.error('Create task error:', error);
@@ -55,7 +61,7 @@ router.post('/', async (req, res) => {
     }
 });
 
-// PATCH /api/tasks/:id — Updates task strictly within req.user.workspaceId
+// PATCH /api/tasks/:id — Updates task strictly within req.user.workspaceId and broadcasts
 router.patch('/:id', async (req, res) => {
     try {
         const { id } = req.params;
@@ -81,6 +87,11 @@ router.patch('/:id', async (req, res) => {
             return res.status(404).json({ message: 'Task not found in your workspace.' });
         }
 
+        const io = req.app.get('io');
+        if (io) {
+            io.to(req.user.workspaceId).emit('task:updated', task);
+        }
+
         return res.json(task);
     } catch (error) {
         console.error('Update task error:', error);
@@ -88,7 +99,7 @@ router.patch('/:id', async (req, res) => {
     }
 });
 
-// DELETE /api/tasks/:id — Admin only, strictly within req.user.workspaceId
+// DELETE /api/tasks/:id — Admin only, strictly within req.user.workspaceId and broadcasts
 router.delete('/:id', requireRole('admin'), async (req, res) => {
     try {
         const { id } = req.params;
@@ -103,6 +114,11 @@ router.delete('/:id', requireRole('admin'), async (req, res) => {
 
         if (!deletedTask) {
             return res.status(404).json({ message: 'Task not found in your workspace.' });
+        }
+
+        const io = req.app.get('io');
+        if (io) {
+            io.to(req.user.workspaceId).emit('task:deleted', { id: deletedTask._id });
         }
 
         return res.json({ message: 'Task deleted.', id: deletedTask._id });
